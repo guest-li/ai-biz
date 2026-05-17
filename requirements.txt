@@ -1,0 +1,31 @@
+# ── 核心依赖（所有模式必装）──
+Pillow>=10.0.0
+numpy>=1.24.0
+tqdm>=4.65.0
+requests>=2.31.0
+
+# ── 白底图 U²-Net ──
+rembg>=2.0.50
+onnxruntime>=1.16.0          # CPU
+# onnxruntime-gpu>=1.16.0    # GPU（二选一）
+
+# ── 场景图（三选一后端，按需安装）──
+torch>=2.2.0
+diffusers>=0.30.0            # Z-Image-Turbo / FLUX / SDXL 均需此版本
+transformers>=4.43.0
+accelerate>=0.30.0
+# Z-Image-Turbo（默认，无额外依赖）
+# FLUX.1-schnell（无额外依赖，但需 16GB VRAM）
+# SDXL + ControlNet（额外依赖）:
+# controlnet_aux>=0.0.7
+# opencv-python-headless>=4.8.0
+
+# ── 文案 GGUF 推理（Qwen2.5 / Llama-3 均需此库）──
+llama-cpp-python>=0.2.80
+huggingface_hub>=0.24.0
+
+# ── 视频 AnimateDiff + ffmpeg ──
+imageio[ffmpeg]>=2.33.0
+
+# ── 实验记录 ──
+colorlog>=6.7.0
