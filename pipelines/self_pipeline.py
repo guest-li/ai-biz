@@ -128,29 +128,57 @@ class SelfPipeline:
     # ── Step 3: copywriting ───────────────────────────────────────────────────
 
     def _step3_copywriting(self, product_attrs):
-        model_path = Path("models/qwen2.5-7b-instruct-q4_k_m.gguf")
+        model_path = Path("models/qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf")
         llama3_path = Path("models/llama-3-8b-instruct.q4_k_m.gguf")
 
         if self.copy_model == "qwen" and model_path.exists():
-            return self._run_llm(model_path, product_attrs, lang="zh")
+            text, ti, to = self._run_llm(model_path, product_attrs, lang="zh")
+            return text, ti, to, False
         if self.copy_model == "llama3" and llama3_path.exists():
-            return self._run_llm(llama3_path, product_attrs, lang="en")
+            text, ti, to = self._run_llm(llama3_path, product_attrs, lang="en")
+            return text, ti, to, False
 
         # Template fallback
         text = self._template_copy(product_attrs)
         print(f"  [Step 3] template copy (model not found: {self.copy_model})")
-        return text, len(text) // 4, len(text) // 6
+        return text, len(text) // 4, len(text) // 6, True
 
     def _run_llm(self, model_path, product_attrs, lang="zh"):
         from llama_cpp import Llama
         if self._llm is None:
             print(f"  [Step 3] loading {model_path}...")
-            self._llm = Llama(model_path=str(model_path), n_ctx=512, verbose=False)
-        prompt = self._build_copy_prompt(product_attrs, lang)
-        resp = self._llm(prompt, max_tokens=200, stop=["<|endoftext|>"])
-        text = resp["choices"][0]["text"].strip()
+            self._llm = Llama(model_path=str(model_path), n_ctx=2048, verbose=False)
+        messages = self._build_chat_messages(product_attrs, lang)
+        resp = self._llm.create_chat_completion(
+            messages=messages,
+            max_tokens=150,
+            stop=["<|im_end|>", "<|endoftext|>"],
+            temperature=0.7,
+        )
+        text = resp["choices"][0]["message"]["content"].strip()
         usage = resp.get("usage", {})
         return text, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
+
+    def _build_chat_messages(self, attrs, lang):
+        features = "、".join(attrs.get("features", []))
+        if lang == "zh":
+            user_msg = (
+                f"请为以下商品写一段50字以内的中文营销文案，只输出文案，不要解释。\n"
+                f"商品：{attrs.get('type')}，品牌：{attrs.get('brand')}，"
+                f"颜色：{attrs.get('color')}，材质：{attrs.get('material')}，"
+                f"特点：{features}"
+            )
+        else:
+            user_msg = (
+                f"Write a 50-word product description only, no explanation.\n"
+                f"Product: {attrs.get('type')}, Brand: {attrs.get('brand')}, "
+                f"Color: {attrs.get('color')}, Material: {attrs.get('material')}, "
+                f"Features: {features}"
+            )
+        return [
+            {"role": "system", "content": "You are a professional e-commerce copywriter."},
+            {"role": "user", "content": user_msg},
+        ]
 
     def _build_copy_prompt(self, attrs, lang):
         features = "、".join(attrs.get("features", []))
@@ -240,11 +268,11 @@ class SelfPipeline:
         scene_path = output_dir / f"run{run_id}_scene.jpg"
         scene_img.save(scene_path)
 
-        copy_text, token_in, token_out = self._step3_copywriting(product_attrs)
-        if self.copy_model not in ["qwen", "llama3"] or (
-            self.copy_model == "qwen" and not Path("models/qwen2.5-7b-instruct-q4_k_m.gguf").exists()
-        ):
+        copy_text, token_in, token_out, copy_is_mock = self._step3_copywriting(product_attrs)
+        if copy_is_mock:
             mock_steps.append("copywriting")
+        copy_path = output_dir / f"run{run_id}_copy.txt"
+        copy_path.write_text(copy_text, encoding="utf-8")
 
         video_path = self._step4_video(scene_img, product_attrs, output_dir, run_id)
         if self.skip_video:
